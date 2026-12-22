@@ -3,12 +3,10 @@ set -euo pipefail
 
 # Bootstrap/update deploy for the amnez monitoring stack.
 #
-# Important context:
-# - The host uses snap Docker.
-# - snap Docker cannot bind-mount project files from /opt/monitoring-stack.
-# - The deploy work tree must live under /var/snap/docker/common.
-# - The old apt docker.service/docker.socket must stay disabled, otherwise it can
-#   resurrect stale containers and conflict on ports 9100/9115/8081.
+# Current host uses system Docker, with data under /var/lib/docker.
+# The running monitoring project lives in /opt/monitoring-stack.
+# This script only installs the deployment hook; it does not deploy containers
+# or change Docker services. Run it on the server, not on the local Mac.
 #
 # How the deploy chain works:
 # - Local Mac repo is where files are edited and committed.
@@ -20,7 +18,7 @@ set -euo pipefail
 # - WORK_TREE is just deployed files for Docker; it is not the main Git repo.
 
 GIT_DIR="/var/repo/amnez-monitoring-stack.git"
-WORK_TREE="/var/snap/docker/common/monitoring-stack"
+WORK_TREE="/opt/monitoring-stack"
 BRANCH="master"
 
 mkdir -p "$(dirname "$GIT_DIR")" "$(dirname "$WORK_TREE")"
@@ -36,7 +34,7 @@ cat >"$GIT_DIR/hooks/post-receive" <<'HOOK'
 set -euo pipefail
 
 GIT_DIR="/var/repo/amnez-monitoring-stack.git"
-WORK_TREE="/var/snap/docker/common/monitoring-stack"
+WORK_TREE="/opt/monitoring-stack"
 BRANCH="master"
 
 umask 0022
@@ -63,13 +61,6 @@ done
 HOOK
 
 chmod +x "$GIT_DIR/hooks/post-receive"
-
-# Keep the old apt Docker daemon/socket disabled. snap Docker remains active.
-if systemctl list-unit-files docker.service >/dev/null 2>&1; then
-  systemctl disable --now docker.service docker.socket 2>/dev/null || true
-fi
-
-snap services docker 2>/dev/null || true
 
 cat <<EOF
 Deploy hook installed.
